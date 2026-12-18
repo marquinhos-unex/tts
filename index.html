@@ -1,96 +1,211 @@
-<p id="status" style="font-size: 0.85rem; color: #dc2626; margin-top: 10px;"></p>
-
-<script>
-  const synth = window.speechSynthesis;
-  const textoEl = document.getElementById('texto');
-  const vozSelect = document.getElementById('voz');
-  const velEl = document.getElementById('velocidade');
-  const tomEl = document.getElementById('tom');
-  const volEl = document.getElementById('volume');
-  const statusEl = document.getElementById('status');
-
-  let vozes = [];
-
-  function carregarVozes() {
-    vozes = synth.getVoices();
-    vozSelect.innerHTML = '';
-
-    if (vozes.length === 0) {
-      statusEl.textContent = 'Nenhuma voz encontrada neste navegador ainda. Tente o Microsoft Edge ou recarregue a página.';
-      const opt = document.createElement('option');
-      opt.textContent = 'Voz padrão do sistema (pt-BR)';
-      opt.value = '';
-      vozSelect.appendChild(opt);
-      return;
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leitor de Texto (TTS)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 600px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f4f4f9;
+      color: #222;
     }
-
-    statusEl.textContent = `${vozes.length} voz(es) carregada(s).`;
-    statusEl.style.color = '#16a34a';
-
-    const ordenadas = [...vozes].sort((a, b) => {
-      const aPT = a.lang.toLowerCase().includes('pt');
-      const bPT = b.lang.toLowerCase().includes('pt');
-      return bPT - aPT;
-    });
-
-    ordenadas.forEach((voz, i) => {
-      const option = document.createElement('option');
-      option.value = voz.name;
-      option.textContent = `${voz.name} (${voz.lang})`;
-      if (i === 0) option.selected = true;
-      vozSelect.appendChild(option);
-    });
-  }
-
-  carregarVozes();
-  // Alguns navegadores demoram para carregar as vozes
-  if (speechSynthesis.onvoiceschanged !== undefined) {
-    speechSynthesis.onvoiceschanged = carregarVozes;
-  }
-  setTimeout(carregarVozes, 500);
-
-  velEl.addEventListener('input', () => {
-    document.getElementById('val-vel').textContent = parseFloat(velEl.value).toFixed(1);
-  });
-  tomEl.addEventListener('input', () => {
-    document.getElementById('val-tom').textContent = parseFloat(tomEl.value).toFixed(1);
-  });
-  volEl.addEventListener('input', () => {
-    document.getElementById('val-vol').textContent = Math.round(volEl.value * 100);
-  });
-
-  document.getElementById('btn-falar').addEventListener('click', () => {
-    const texto = textoEl.value.trim();
-    if (!texto) return;
-
-    synth.cancel();
-    synth.resume();
-
-    const fala = new SpeechSynthesisUtterance(texto);
-    fala.lang = 'pt-BR'; // Força português mesmo se a lista de vozes estiver vazia
-
-    const vozEscolhida = vozes.find(v => v.name === vozSelect.value);
-    if (vozEscolhida) fala.voice = vozEscolhida;
-
-    fala.rate = parseFloat(velEl.value);
-    fala.pitch = parseFloat(tomEl.value);
-    fala.volume = parseFloat(volEl.value);
-
-    fala.onerror = (e) => {
-      statusEl.style.color = '#dc2626';
-      statusEl.textContent = `Erro ao falar: ${e.error}`;
-    };
-
-    synth.speak(fala);
-  });
-
-  document.getElementById('btn-pausar').addEventListener('click', () => {
-    if (synth.speaking) {
-      synth.paused ? synth.resume() : synth.pause();
+    .card {
+      background: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
     }
-  });
+    h1 {
+      font-size: 1.4rem;
+      margin-top: 0;
+    }
+    textarea {
+      width: 100%;
+      height: 150px;
+      padding: 12px;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+      resize: vertical;
+    }
+    .controls {
+      margin-top: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    select, input[type="range"] {
+      width: 100%;
+      margin-top: 4px;
+    }
+    .buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    button {
+      flex: 1;
+      padding: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #fff;
+    }
+    #btn-falar { background: #2563eb; }
+    #btn-pausar { background: #d97706; }
+    #btn-parar { background: #dc2626; }
+    button:hover { opacity: 0.9; }
+    #status {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Leitor de Texto Simples</h1>
+    <textarea id="texto" placeholder="Cole ou digite o texto aqui..."></textarea>
 
-  document.getElementById('btn-parar').addEventListener('click', () => {
-    synth.cancel();
-  });
-</script>
+    <div class="controls">
+      <div>
+        <label for="voz">Voz</label>
+        <select id="voz"></select>
+      </div>
+
+      <div>
+        <label for="velocidade">Velocidade: <span id="val-vel">1.0</span>x</label>
+        <input type="range" id="velocidade" min="0.5" max="2" step="0.1" value="1">
+      </div>
+
+      <div>
+        <label for="tom">Tom: <span id="val-tom">1.0</span></label>
+        <input type="range" id="tom" min="0.5" max="2" step="0.1" value="1">
+      </div>
+
+      <div>
+        <label for="volume">Volume: <span id="val-vol">100</span>%</label>
+        <input type="range" id="volume" min="0" max="1" step="0.1" value="1">
+      </div>
+    </div>
+
+    <div class="buttons">
+      <button id="btn-falar">Falar</button>
+      <button id="btn-pausar">Pausar / Retomar</button>
+      <button id="btn-parar">Parar</button>
+    </div>
+
+    <p id="status">Carregando vozes...</p>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const synth = window.speechSynthesis;
+      const textoEl = document.getElementById('texto');
+      const vozSelect = document.getElementById('voz');
+      const velEl = document.getElementById('velocidade');
+      const tomEl = document.getElementById('tom');
+      const volEl = document.getElementById('volume');
+      const statusEl = document.getElementById('status');
+
+      let vozes = [];
+
+      function carregarVozes() {
+        vozes = synth.getVoices();
+        vozSelect.innerHTML = '';
+
+        if (vozes.length === 0) {
+          statusEl.style.color = '#dc2626';
+          statusEl.textContent = 'Nenhuma voz encontrada neste navegador ainda. Tente o Microsoft Edge ou recarregue a página.';
+          const opt = document.createElement('option');
+          opt.textContent = 'Voz padrão do sistema (pt-BR)';
+          opt.value = '';
+          vozSelect.appendChild(opt);
+          return;
+        }
+
+        statusEl.style.color = '#16a34a';
+        statusEl.textContent = `${vozes.length} voz(es) carregada(s).`;
+
+        const ordenadas = [...vozes].sort((a, b) => {
+          const aPT = a.lang.toLowerCase().includes('pt');
+          const bPT = b.lang.toLowerCase().includes('pt');
+          return bPT - aPT;
+        });
+
+        ordenadas.forEach((voz, i) => {
+          const option = document.createElement('option');
+          option.value = voz.name;
+          option.textContent = `${voz.name} (${voz.lang})`;
+          if (i === 0) option.selected = true;
+          vozSelect.appendChild(option);
+        });
+      }
+
+      carregarVozes();
+      if (speechSynthesis.onvoiceschanged !== undefined) {
+        speechSynthesis.onvoiceschanged = carregarVozes;
+      }
+      setTimeout(carregarVozes, 500);
+
+      velEl.addEventListener('input', () => {
+        document.getElementById('val-vel').textContent = parseFloat(velEl.value).toFixed(1);
+      });
+      tomEl.addEventListener('input', () => {
+        document.getElementById('val-tom').textContent = parseFloat(tomEl.value).toFixed(1);
+      });
+      volEl.addEventListener('input', () => {
+        document.getElementById('val-vol').textContent = Math.round(volEl.value * 100);
+      });
+
+      document.getElementById('btn-falar').addEventListener('click', () => {
+        const texto = textoEl.value.trim();
+        if (!texto) return;
+
+        synth.cancel();
+        synth.resume();
+
+        const fala = new SpeechSynthesisUtterance(texto);
+        fala.lang = 'pt-BR';
+
+        const vozEscolhida = vozes.find(v => v.name === vozSelect.value);
+        if (vozEscolhida) fala.voice = vozEscolhida;
+
+        fala.rate = parseFloat(velEl.value);
+        fala.pitch = parseFloat(tomEl.value);
+        fala.volume = parseFloat(volEl.value);
+
+        fala.onerror = (e) => {
+          statusEl.style.color = '#dc2626';
+          statusEl.textContent = `Erro ao falar: ${e.error}`;
+        };
+
+        synth.speak(fala);
+      });
+
+      document.getElementById('btn-pausar').addEventListener('click', () => {
+        if (synth.speaking) {
+          synth.paused ? synth.resume() : synth.pause();
+        }
+      });
+
+      document.getElementById('btn-parar').addEventListener('click', () => {
+        synth.cancel();
+      });
+    });
+  </script>
+</body>
+</html>
